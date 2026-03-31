@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>S3 Browser</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0a0a0f;
+      --surface: #111118;
+      --surface2: #1a1a24;
+      --border: #2a2a3a;
+      --accent: #4f6ef7;
+      --accent2: #7c3aed;
+      --text: #e8e8f0;
+      --muted: #6b6b80;
+      --success: #22c55e;
+      --danger: #ef4444;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'IBM Plex Sans', sans-serif;
+      min-height: 100vh;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 999;
+    }
+    .layout { max-width: 900px; margin: 0 auto; padding: 40px 20px; }
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 40px; }
+    .logo {
+      display: flex; align-items: center; gap: 10px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 18px; font-weight: 500; letter-spacing: -0.5px;
+    }
+    .logo-icon {
+      width: 32px; height: 32px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px;
+    }
+    .connected-info {
+      display: flex; align-items: center; gap: 8px;
+      font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--muted);
+    }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px; }
+    .card-title {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 24px;
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group.full { grid-column: 1 / -1; }
+    label {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase;
+    }
+    input {
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); padding: 10px 14px; border-radius: 8px;
+      font-family: 'IBM Plex Mono', monospace; font-size: 13px;
+      outline: none; transition: border-color 0.2s; width: 100%;
+    }
+    input:focus { border-color: var(--accent); }
+    input::placeholder { color: var(--muted); }
+    input[type="password"] { letter-spacing: 2px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 11px 24px; border: none; border-radius: 8px;
+      font-family: 'IBM Plex Sans', sans-serif; font-size: 14px; font-weight: 500;
+      cursor: pointer; transition: all 0.15s;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: white; }
+    .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+    .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    .btn-ghost:hover { color: var(--text); border-color: var(--text); }
+    .btn-sm { padding: 6px 14px; font-size: 12px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
+    .form-actions { margin-top: 24px; display: flex; justify-content: flex-end; }
+    .error-box {
+      background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+      border-radius: 8px; padding: 12px 16px;
+      color: #fca5a5; font-family: 'IBM Plex Mono', monospace; font-size: 12px;
+      margin-bottom: 20px;
+    }
+    .browser-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 16px; flex-wrap: wrap; gap: 12px;
+    }
+    .breadcrumb {
+      display: flex; align-items: center; gap: 4px;
+      font-family: 'IBM Plex Mono', monospace; font-size: 12px; flex-wrap: wrap;
+    }
+    .breadcrumb-item { color: var(--muted); cursor: pointer; }
+    .breadcrumb-item:hover { color: var(--accent); }
+    .breadcrumb-item.active { color: var(--text); cursor: default; }
+    .breadcrumb-sep { color: var(--border); }
+    .browser-actions { display: flex; gap: 8px; align-items: center; }
+    .stats {
+      font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+      color: var(--muted); padding: 4px 10px;
+      background: var(--surface2); border-radius: 20px; border: 1px solid var(--border);
+    }
+    .file-list { display: flex; flex-direction: column; gap: 1px; }
+    .section-label {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+      color: var(--muted); padding: 8px 16px 4px;
+    }
+    .item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px 16px; border-radius: 8px; cursor: pointer;
+      transition: background 0.1s; border: 1px solid transparent;
+    }
+    .item:hover { background: var(--surface2); border-color: var(--border); }
+    .item-icon { font-size: 18px; width: 24px; text-align: center; flex-shrink: 0; }
+    .item-name { flex: 1; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item-meta {
+      font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted);
+      display: flex; gap: 16px; align-items: center; flex-shrink: 0;
+    }
+    .item-size { min-width: 60px; text-align: right; }
+    .item-date { min-width: 90px; }
+    .download-btn {
+      opacity: 0; transition: opacity 0.15s; padding: 4px 12px; font-size: 12px;
+      background: rgba(79,110,247,0.15); border: 1px solid rgba(79,110,247,0.3);
+      color: var(--accent); border-radius: 6px; cursor: pointer;
+      font-family: 'IBM Plex Sans', sans-serif; font-weight: 500; white-space: nowrap;
+    }
+    .item:hover .download-btn { opacity: 1; }
+    .download-btn:hover { background: rgba(79,110,247,0.25); }
+    .empty { text-align: center; padding: 60px 20px; color: var(--muted); font-family: 'IBM Plex Mono', monospace; font-size: 13px; }
+    .empty-icon { font-size: 40px; margin-bottom: 12px; }
+    .spinner {
+      display: inline-block; width: 14px; height: 14px;
+      border: 2px solid rgba(255,255,255,0.2); border-top-color: white;
+      border-radius: 50%; animation: spin 0.6s linear infinite;
+    }
+    .spinner-lg { width: 32px; height: 32px; border-width: 3px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .footer { margin-top: 24px; text-align: center; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); }
+    .hidden { display: none !important; }
+    @media (max-width: 600px) {
+      .form-grid { grid-template-columns: 1fr; }
+      .item-meta { display: none; }
+      .header { flex-direction: column; align-items: flex-start; gap: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <header class="header">
+      <div class="logo">
+        <div class="logo-icon">🪣</div>
+        S3 Browser
+      </div>
+      <div id="connected-info" class="connected-info hidden">
+        <div class="dot"></div>
+        <span id="connected-bucket"></span>
+      </div>
+    </header>
+
+    <div id="error-box" class="error-box hidden"></div>
+
+    <!-- Connect Form -->
+    <div id="connect-card" class="card">
+      <div class="card-title">// Connect to S3 Bucket</div>
+      <form id="connect-form">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Access Key ID</label>
+            <input type="text" id="accessKeyId" placeholder="AKIAIOSFODNN7EXAMPLE" required />
+          </div>
+          <div class="form-group">
+            <label>Secret Access Key</label>
+            <input type="password" id="secretAccessKey" placeholder="wJalrXUtnFEMI..." required />
+          </div>
+          <div class="form-group">
+            <label>Bucket Name</label>
+            <input type="text" id="bucket" placeholder="my-bucket" required />
+          </div>
+          <div class="form-group">
+            <label>Region</label>
+            <input type="text" id="region" placeholder="us-east-1" value="us-east-1" />
+          </div>
+          <div class="form-group full">
+            <label>Path Prefix (optional)</label>
+            <input type="text" id="prefix" placeholder="folder/subfolder/" />
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" id="connect-btn" class="btn btn-primary">Connect →</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Browser -->
+    <div id="browser-card" class="card hidden">
+      <div class="browser-header">
+        <div class="breadcrumb" id="breadcrumb"></div>
+        <div class="browser-actions">
+          <span class="stats" id="stats"></span>
+          <button id="back-btn" class="btn btn-ghost btn-sm hidden" onclick="goBack()">← Back</button>
+          <button class="btn btn-ghost btn-sm" onclick="refresh()">↺</button>
+          <button class="btn btn-ghost btn-sm" onclick="disconnect()">Disconnect</button>
+        </div>
+      </div>
+      <div id="file-list" class="file-list"></div>
+    </div>
+
+    <div class="footer">Credentials are never stored · Downloads expire in 15 min</div>
+  </div>
+
+  <script>
+    let creds = {};
+    let currentPrefix = "";
+    let breadcrumbs = [];
+    let basePrefix = "";
+
+    const $ = id => document.getElementById(id);
+
+    function showError(msg) {
+      const box = $("error-box");
+      if (msg) { box.textContent = "⚠ " + msg; box.classList.remove("hidden"); }
+      else { box.classList.add("hidden"); }
+    }
+
+    function formatSize(bytes) {
+      if (!bytes) return "—";
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
+      if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + " MB";
+      return (bytes / 1073741824).toFixed(2) + " GB";
+    }
+
+    function formatDate(d) {
+      if (!d) return "—";
+      return new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+    }
+
+    function getIcon(name) {
+      const ext = name.split(".").pop().toLowerCase();
+      const icons = { pdf:"📄",png:"🖼️",jpg:"🖼️",jpeg:"🖼️",gif:"🖼️",webp:"🖼️",mp4:"🎬",mov:"🎬",avi:"🎬",mp3:"🎵",wav:"🎵",zip:"🗜️",tar:"🗜️",gz:"🗜️",rar:"🗜️",json:"📋",csv:"📊",xlsx:"📊",xls:"📊",txt:"📝",md:"📝",doc:"📝",docx:"📝",js:"⚙️",ts:"⚙️",py:"⚙️" };
+      return icons[ext] || "📄";
+    }
+
+    function renderBreadcrumb() {
+      const bc = $("breadcrumb");
+      let html = `<span class="breadcrumb-item" onclick="browse('${basePrefix}')">${creds.bucket}</span>`;
+      breadcrumbs.forEach((crumb, i) => {
+        const isLast = i === breadcrumbs.length - 1;
+        html += `<span class="breadcrumb-sep">/</span>`;
+        if (isLast) {
+          html += `<span class="breadcrumb-item active">${crumb.name}</span>`;
+        } else {
+          html += `<span class="breadcrumb-item" onclick="browse('${crumb.prefix}')">${crumb.name}</span>`;
+        }
+      });
+      bc.innerHTML = html;
+    }
+
+    async function browse(prefix = "") {
+      showError("");
+      const list = $("file-list");
+      list.innerHTML = `<div class="empty"><div class="spinner spinner-lg"></div></div>`;
+
+      try {
+        const res = await fetch("/api/list", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...creds, prefix }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+
+        currentPrefix = prefix;
+
+        // Update breadcrumbs
+        if (!prefix || prefix === basePrefix) {
+          breadcrumbs = [];
+        } else {
+          const stripped = prefix.replace(basePrefix, "").replace(/\/$/, "");
+          const parts = stripped.split("/").filter(Boolean);
+          breadcrumbs = parts.map((part, i) => ({
+            name: part,
+            prefix: basePrefix + parts.slice(0, i + 1).join("/") + "/",
+          }));
+        }
+
+        $("back-btn").classList.toggle("hidden", breadcrumbs.length === 0);
+        $("stats").textContent = `${data.folders.length} folders · ${data.files.length} files`;
+        renderBreadcrumb();
+
+        // Render files
+        let html = "";
+        if (data.folders.length === 0 && data.files.length === 0) {
+          html = `<div class="empty"><div class="empty-icon">🪣</div>This folder is empty</div>`;
+        } else {
+          if (data.folders.length > 0) {
+            html += `<div class="section-label">Folders</div>`;
+            data.folders.forEach(f => {
+              html += `
+                <div class="item" onclick="browse('${f.key}')">
+                  <div class="item-icon">📂</div>
+                  <div class="item-name">${f.name}/</div>
+                  <div class="item-meta"><span>folder</span></div>
+                </div>`;
+            });
+          }
+          if (data.files.length > 0) {
+            html += `<div class="section-label">Files</div>`;
+            data.files.forEach(f => {
+              const safeName = f.name.replace(/'/g, "\\'");
+              const safeKey = f.key.replace(/'/g, "\\'");
+              html += `
+                <div class="item" onclick="download('${safeKey}', '${safeName}')">
+                  <div class="item-icon">${getIcon(f.name)}</div>
+                  <div class="item-name">${f.name}</div>
+                  <div class="item-meta">
+                    <span class="item-date">${formatDate(f.lastModified)}</span>
+                    <span class="item-size">${formatSize(f.size)}</span>
+                  </div>
+                  <button class="download-btn" onclick="event.stopPropagation(); download('${safeKey}', '${safeName}')">↓ Download</button>
+                </div>`;
+            });
+          }
+        }
+        list.innerHTML = html;
+      } catch (e) {
+        showError(e.message);
+        list.innerHTML = "";
+      }
+    }
+
+    async function download(key, name) {
+      showError("");
+      try {
+        const res = await fetch("/api/download", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...creds, key }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        const a = document.createElement("a");
+        a.href = data.url; a.download = name; a.click();
+      } catch (e) {
+        showError(e.message);
+      }
+    }
+
+    function goBack() {
+      if (breadcrumbs.length <= 1) browse(basePrefix);
+      else browse(breadcrumbs[breadcrumbs.length - 2].prefix);
+    }
+
+    function refresh() { browse(currentPrefix); }
+
+    function disconnect() {
+      $("connect-card").classList.remove("hidden");
+      $("browser-card").classList.add("hidden");
+      $("connected-info").classList.add("hidden");
+      breadcrumbs = []; currentPrefix = ""; creds = {};
+      showError("");
+    }
+
+    $("connect-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("connect-btn");
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Connecting…';
+      showError("");
+
+      creds = {
+        accessKeyId: $("accessKeyId").value.trim(),
+        secretAccessKey: $("secretAccessKey").value.trim(),
+        bucket: $("bucket").value.trim(),
+        region: $("region").value.trim() || "us-east-1",
+      };
+      const rawPrefix = $("prefix").value.trim();
+      basePrefix = rawPrefix ? (rawPrefix.endsWith("/") ? rawPrefix : rawPrefix + "/") : "";
+
+      try {
+        const res = await fetch("/api/list", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...creds, prefix: basePrefix }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+
+        $("connect-card").classList.add("hidden");
+        $("browser-card").classList.remove("hidden");
+        $("connected-bucket").textContent = creds.bucket;
+        $("connected-info").classList.remove("hidden");
+
+        currentPrefix = basePrefix;
+        $("stats").textContent = `${data.folders.length} folders · ${data.files.length} files`;
+        renderBreadcrumb();
+
+        let html = "";
+        if (data.folders.length === 0 && data.files.length === 0) {
+          html = `<div class="empty"><div class="empty-icon">🪣</div>This folder is empty</div>`;
+        } else {
+          if (data.folders.length > 0) {
+            html += `<div class="section-label">Folders</div>`;
+            data.folders.forEach(f => {
+              html += `<div class="item" onclick="browse('${f.key}')"><div class="item-icon">📂</div><div class="item-name">${f.name}/</div><div class="item-meta"><span>folder</span></div></div>`;
+            });
+          }
+          if (data.files.length > 0) {
+            html += `<div class="section-label">Files</div>`;
+            data.files.forEach(f => {
+              const safeName = f.name.replace(/'/g, "\\'");
+              const safeKey = f.key.replace(/'/g, "\\'");
+              html += `<div class="item" onclick="download('${safeKey}','${safeName}')"><div class="item-icon">${getIcon(f.name)}</div><div class="item-name">${f.name}</div><div class="item-meta"><span class="item-date">${formatDate(f.lastModified)}</span><span class="item-size">${formatSize(f.size)}</span></div><button class="download-btn" onclick="event.stopPropagation();download('${safeKey}','${safeName}')">↓ Download</button></div>`;
+            });
+          }
+        }
+        $("file-list").innerHTML = html;
+      } catch (err) {
+        showError(err.message);
+        btn.disabled = false;
+        btn.textContent = "Connect →";
+      }
+    });
+  </script>
+</body>
+</html>
