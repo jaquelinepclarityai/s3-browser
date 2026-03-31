@@ -12,15 +12,19 @@ export const handler = async (event) => {
     return { statusCode: 400, body: JSON.stringify({ error: "Invalid JSON" }) };
   }
 
-  const { accessKeyId, secretAccessKey, region, bucket, prefix = "" } = body;
+  const { accessKeyId, secretAccessKey, server, bucket, prefix = "" } = body;
 
   if (!accessKeyId || !secretAccessKey || !bucket) {
     return { statusCode: 400, body: JSON.stringify({ error: "Missing required fields" }) };
   }
 
+  const endpoint = server ? `https://${server}` : "https://s3.amazonaws.com";
+
   try {
     const client = new S3Client({
-      region: region || "us-east-1",
+      region: "us-east-1",
+      endpoint,
+      forcePathStyle: true,
       credentials: { accessKeyId, secretAccessKey },
     });
 
