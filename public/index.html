@@ -188,8 +188,8 @@
             <input type="text" id="bucket" placeholder="my-bucket" required />
           </div>
           <div class="form-group">
-            <label>Region</label>
-            <input type="text" id="region" placeholder="us-east-1" value="us-east-1" />
+            <label>Server</label>
+            <input type="text" id="server" placeholder="s3.amazonaws.com" value="s3.amazonaws.com" />
           </div>
           <div class="form-group full">
             <label>Path Prefix (optional)</label>
@@ -383,7 +383,7 @@
         accessKeyId: $("accessKeyId").value.trim(),
         secretAccessKey: $("secretAccessKey").value.trim(),
         bucket: $("bucket").value.trim(),
-        region: $("region").value.trim() || "us-east-1",
+        server: $("server").value.trim() || "s3.amazonaws.com",
       };
       const rawPrefix = $("prefix").value.trim();
       basePrefix = rawPrefix ? (rawPrefix.endsWith("/") ? rawPrefix : rawPrefix + "/") : "";
